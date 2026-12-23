@@ -1,0 +1,295 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* 1. Typography Font Stack */
+  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* 2. Brand & Semantic Accent Colors */
+  --brand-primary: #5b6ac0;
+  --brand-primary-strong: #4e5db3;
+  --brand-ink: #1e1e1e;
+  --brand-ink-fg: #f5f5f5;
+  /* Legacy alias preserved for backward compatibility */
+  --brand-ink-dark: var(--brand-ink);
+  --accent-gold: #f5cb00;
+  --accent-coral: #e8463a;
+  --accent-orange: #eb710e;
+  --accent-emerald: #43a383;
+  --accent-violet: #764bdb;
+
+  /* 3. Light Mode 3-Tier Flat Surfaces & Hairline Borders */
+  --surface-rail: #000000;
+  --surface-rail-active: #1c1c1c;
+  --surface-rail-hover: #121212;
+  --surface-gutter: #f2f2f2;
+  --surface-canvas-tinted: #e6e6e6;
+  --surface-canvas-dashboard: #e6e6e6;
+  --surface-canvas: #ffffff;
+  --surface-header: #ffffff;
+  --surface-card: #ffffff;
+  --surface-card-ghost: rgba(255, 255, 255, 0.45);
+  --surface-subtle: #efefef;
+  --surface-elevated: #ffffff;
+  --surface-secondary-btn: #dcdcdc;
+  --border-subtle: #dcdcdc;
+  --border-divider: #e5e5e5;
+  --border-strong: #7a7a7a;
+
+  /* 4. Light Mode 3-Level Typography Colors */
+  --text-primary: #040404;
+  --text-secondary: #6a6a6a;
+  --text-tertiary: #8a8a8a;
+  --text-on-dark: #f5f5f5;
+
+  /* 5. Spacing & Layout Geometry (4px / 8px base) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --layout-rail-width: 5rem;
+  --layout-container-max: 60rem;
+
+  /* 6. Harmonized Border Radius Scale (avoids Tailwind v4 rounded-lg pill bloat) */
+  --radius-xs: 0.3125rem;   /* 5px */
+  --radius-sm: 0.5rem;      /* 8px — standard inputs, buttons, pills, date tiles */
+  --radius-md: 0.625rem;    /* 10px — habit/task/journal cards, header clusters */
+  --radius-lg: 0.75rem;     /* 12px — modals, stat cards, mini-calendars */
+  --radius-xl: 1rem;        /* 16px — detail progress box, floating toolbars */
+  --radius-full: 9999px;
+
+  /* 7. Flat-First Elevation & Shadows */
+  --shadow-none: none;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-floating: 0 4px 16px rgba(0, 0, 0, 0.12);
+  --shadow-modal: 0 10px 30px rgba(0, 0, 0, 0.2);
+  --backdrop-scrim: rgba(0, 0, 0, 0.45);
+
+  /* 8. Motion Tokens */
+  --motion-instant: 100ms;
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --motion-drawer: 240ms;
+  --motion-progress: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-decelerate: cubic-bezier(0, 0, 0.2, 1);
+  --ease-accelerate: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring-soft: cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+
+.dark {
+  --brand-primary: #7483d9;
+  --brand-primary-strong: #8492e3;
+  /* Inverted high-contrast ink button in Dark Mode */
+  --brand-ink: #f2f2f2;
+  --brand-ink-fg: #111111;
+  --brand-ink-dark: var(--brand-ink);
+  --accent-coral: #f26d63;
+  --accent-orange: #f59342;
+  --accent-emerald: #52b896;
+  --accent-violet: #9570eb;
+
+  /* True OLED Dark 3-Tier Surface Hierarchy */
+  --surface-rail: #000000;
+  --surface-rail-active: #1c1c1c;
+  --surface-rail-hover: #121212;
+  --surface-gutter: #000000;
+  --surface-canvas-tinted: #141414;
+  --surface-canvas-dashboard: #141414;
+  --surface-canvas: #141414;
+  --surface-header: #000000;
+  --surface-card: #1e1e1e;
+  --surface-card-ghost: rgba(255, 255, 255, 0.03);
+  --surface-subtle: #242424;
+  --surface-elevated: #333333;
+  --surface-secondary-btn: #2e2e2e;
+  --border-subtle: #2e2e2e;
+  --border-divider: #222222;
+  --border-strong: #6e6e6e;
+
+  --text-primary: #f2f2f2;
+  --text-secondary: #9e9e9e;
+  --text-tertiary: #6e6e6e;
+  --text-on-dark: #f5f5f5;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-floating: 0 6px 20px rgba(0, 0, 0, 0.5);
+  --shadow-modal: 0 14px 36px rgba(0, 0, 0, 0.65);
+  --backdrop-scrim: rgba(0, 0, 0, 0.68);
+}
+
+/* CRITICAL Tailwind v4 Cascade Rule: Global resets MUST live inside @layer base */
+@layer base {
+  *,
+  ::after,
+  ::before {
+    border-color: var(--border-subtle);
+  }
+
+  body {
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* GPU-Accelerated Motion Keyframes */
+@keyframes hh-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes hh-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes hh-sheet-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes hh-sheet-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes hh-sheet-bottom {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes hh-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes hh-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes hh-pop {
+  0% {
+    transform: scale(0.82);
+  }
+  60% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes hh-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hh-animate-fade {
+  animation: hh-fade-in var(--motion-base) var(--ease-decelerate) both;
+}
+
+.hh-animate-dialog {
+  animation: hh-dialog-in var(--motion-base) var(--ease-decelerate) both;
+}
+
+.hh-animate-sheet-left {
+  animation: hh-sheet-left var(--motion-drawer) var(--ease-decelerate) both;
+}
+
+.hh-animate-sheet-right {
+  animation: hh-sheet-right var(--motion-drawer) var(--ease-decelerate) both;
+}
+
+.hh-animate-sheet-bottom {
+  animation: hh-sheet-bottom var(--motion-drawer) var(--ease-decelerate) both;
+}
+
+.hh-animate-dropdown {
+  animation: hh-dropdown-in var(--motion-fast) var(--ease-decelerate) both;
+}
+
+.hh-animate-toast {
+  animation: hh-toast-in var(--motion-base) var(--ease-decelerate) both;
+}
+
+.hh-animate-pop {
+  animation: hh-pop 220ms var(--ease-spring-soft) both;
+}
+
+.hh-animate-page {
+  animation: hh-page-enter var(--motion-fast) var(--ease-decelerate) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

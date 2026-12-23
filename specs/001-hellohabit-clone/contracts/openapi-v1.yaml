@@ -1,0 +1,797 @@
+openapi: 3.1.0
+info:
+  title: HelloHabit Clone API
+  version: 1.0.0
+  description: >-
+    API-first contract cho ứng dụng web theo dõi thói quen và năng suất HelloHabit Clone,
+    bao phủ 12 mô-đun FR-01 đến FR-12. Mọi phản hồi tuân theo phong bì chuẩn trong api-conventions.md.
+servers:
+  - url: /api/v1
+    description: Version 1 API prefix
+
+security:
+  - CookieAuth: []
+
+tags:
+  - name: Auth
+    description: FR-01 Xác thực, phiên, khôi phục mật khẩu & hồ sơ
+  - name: Dashboard
+    description: FR-02 Tổng hợp Bảng điều khiển ngày & tiến độ tuần
+  - name: Habits
+    description: FR-03 & FR-04 Quản lý thói quen, danh mục, lời nhắc & theo dõi hoạt động
+  - name: Goals
+    description: FR-05 Mục tiêu ngày, tuần, tháng, năm
+  - name: Analytics
+    description: FR-06 Chuỗi, thống kê, lịch sử & báo cáo bản đồ nhiệt
+  - name: Tasks
+    description: FR-07 Tác vụ, danh sách tùy chỉnh & lặp lại
+  - name: Calendar
+    description: FR-08 Lịch hợp nhất Ngày / Tuần / Tháng
+  - name: Journal
+    description: FR-09 Nhật ký, nhãn, bookmark & tìm kiếm
+  - name: Timer
+    description: FR-10 Đồng hồ bấm giờ, đếm ngược & lịch sử phiên
+  - name: QuitTracker
+    description: FR-11 Mục tiêu từ bỏ, cột mốc & lịch sử tái phạm
+  - name: Notifications
+    description: Trung tâm thông báo trong ứng dụng
+  - name: Settings
+    description: FR-12 Hồ sơ, giao diện, thông báo, múi giờ & tài khoản
+
+paths:
+  /health:
+    get:
+      tags: [Settings]
+      security: []
+      summary: Kiểm tra trạng thái sống của API & DB
+      responses:
+        "200":
+          description: Dịch vụ sẵn sàng
+
+  # ==================== FR-01: AUTH ====================
+  /auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Đăng ký tài khoản mới và khởi tạo cài đặt mặc định (ACID)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [display_name, email, password]
+              properties:
+                display_name: { type: string, minLength: 1, maxLength: 80 }
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, minLength: 8, maxLength: 128 }
+                timezone: { type: string, example: Asia/Ho_Chi_Minh }
+      responses:
+        "201": { description: Tạo tài khoản thành công + set HttpOnly cookies }
+        "409": { description: Email đã tồn tại }
+        "422": { description: Lỗi kiểm chứng dữ liệu }
+        "429": { description: Vượt giới hạn tần suất }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Đăng nhập bằng email & mật khẩu
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200": { description: Đăng nhập thành công + set HttpOnly cookies }
+        "401": { description: Thông tin đăng nhập không chính xác }
+        "429": { description: Vượt giới hạn tần suất }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Xoay vòng refresh token và cấp access token mới
+      responses:
+        "200": { description: Cấp cặp cookie token mới }
+        "401": { description: Refresh token không hợp lệ hoặc đã thu hồi }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Đăng xuất và thu hồi refresh token hiện tại
+      responses:
+        "200": { description: Đăng xuất thành công + xóa cookies }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Lấy thông tin hồ sơ & tùy chọn người dùng hiện tại
+      responses:
+        "200": { description: Hồ sơ + UserPreference }
+        "401": { description: Chưa xác thực }
+
+  /auth/password-reset/request:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Yêu cầu mã/liên kết khôi phục mật khẩu (phản hồi trung tính)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "200": { description: Luôn trả thông báo trung tính nếu email hợp lệ }
+        "429": { description: Vượt giới hạn tần suất }
+
+  /auth/password-reset/confirm:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Xác nhận đặt lại mật khẩu mới (hủy mã và thu hồi toàn bộ phiên cũ)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, new_password]
+              properties:
+                token: { type: string }
+                new_password: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        "200": { description: Đặt lại mật khẩu thành công }
+        "400": { description: Mã hết hạn hoặc đã sử dụng }
+        "422": { description: Mật khẩu mới không đạt chuẩn }
+
+  # ==================== FR-02: DASHBOARD ====================
+  /dashboard:
+    get:
+      tags: [Dashboard]
+      summary: Lấy toàn cảnh Bảng điều khiển cho ngày đã chọn
+      parameters:
+        - name: date
+          in: query
+          description: Ngày mục tiêu YYYY-MM-DD (mặc định hôm nay theo múi giờ người dùng)
+          schema: { type: string, format: date }
+        - name: list_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 100 }
+      responses:
+        "200":
+          description: >-
+            Gồm daily_habits, other_habits (tuần/tháng + quit_trackers), tasks (đến hạn + quá hạn),
+            daily_completion_rate, weekly_progress (7 ngày theo week_starts_on) và chuỗi hiện tại.
+
+  # ==================== FR-03 & FR-04: HABITS ====================
+  /habit-categories:
+    get:
+      tags: [Habits]
+      summary: Danh sách danh mục thói quen của người dùng
+      responses:
+        "200": { description: Danh sách danh mục }
+    post:
+      tags: [Habits]
+      summary: Tạo danh mục thói quen tùy chỉnh
+      responses:
+        "201": { description: Tạo danh mục thành công }
+        "409": { description: Trùng tên danh mục }
+
+  /habits:
+    get:
+      tags: [Habits]
+      summary: Danh sách thói quen (hỗ trợ lọc trạng thái lưu trữ, danh mục)
+      parameters:
+        - name: archived
+          in: query
+          schema: { type: boolean, default: false }
+        - name: category_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Danh sách thói quen kèm tóm tắt chuỗi hiện tại }
+    post:
+      tags: [Habits]
+      summary: Tạo thói quen mới kèm lịch trình, mục tiêu ban đầu và lời nhắc
+      responses:
+        "201": { description: Tạo thói quen thành công }
+        "422": { description: Lỗi kiểm chứng cấu hình lịch/mục tiêu }
+
+  /habits/{habit_id}:
+    get:
+      tags: [Habits]
+      summary: Chi tiết thói quen kèm lời nhắc và tiến độ tháng hiện tại
+      parameters:
+        - name: habit_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Chi tiết thói quen }
+        "404": { description: Không tìm thấy }
+    patch:
+      tags: [Habits]
+      summary: Cập nhật thông tin, lịch trình hoặc mục tiêu thói quen (tạo mốc Goal mới nếu đổi mục tiêu)
+      parameters:
+        - name: habit_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Cập nhật thành công }
+    delete:
+      tags: [Habits]
+      summary: Xóa vĩnh viễn thói quen (bảo toàn JournalEntry & TimerSession bằng snapshot)
+      parameters:
+        - name: habit_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Đã xóa thói quen }
+
+  /habits/{habit_id}/archive:
+    post:
+      tags: [Habits]
+      summary: Lưu trữ (archive) thói quen (ẩn khỏi ngày, dừng nhắc, giữ lịch sử)
+      parameters:
+        - name: habit_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Đã lưu trữ }
+
+  /habits/{habit_id}/unarchive:
+    post:
+      tags: [Habits]
+      summary: Khôi phục thói quen đã lưu trữ (chuỗi hiện tại tính lại theo BR-03.1)
+      parameters:
+        - name: habit_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Đã khôi phục }
+
+  /habits/{habit_id}/reminders:
+    post:
+      tags: [Habits]
+      summary: Thêm lời nhắc cho thói quen
+      parameters:
+        - name: habit_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201": { description: Đã thêm lời nhắc }
+        "409": { description: Trùng lời nhắc }
+
+  /habits/{habit_id}/reminders/{reminder_id}:
+    patch:
+      tags: [Habits]
+      summary: Bật/tắt hoặc sửa lời nhắc
+      parameters:
+        - name: habit_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: reminder_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Đã cập nhật lời nhắc }
+    delete:
+      tags: [Habits]
+      summary: Xóa lời nhắc
+      parameters:
+        - name: habit_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: reminder_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Đã xóa lời nhắc }
+
+  /habits/{habit_id}/entries:
+    get:
+      tags: [Habits]
+      summary: Lịch sử các mục hoạt động của thói quen (phân trang cursor hoặc lọc khoảng ngày)
+      parameters:
+        - name: habit_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: start_date
+          in: query
+          schema: { type: string, format: date }
+        - name: end_date
+          in: query
+          schema: { type: string, format: date }
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200": { description: Danh sách HabitEntry }
+    post:
+      tags: [Habits]
+      summary: Ghi nhận lượt thực hiện hoặc bỏ qua (chống trùng nhị phân & hỗ trợ Idempotency-Key)
+      parameters:
+        - name: habit_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: Idempotency-Key
+          in: header
+          schema: { type: string, format: uuid }
+      responses:
+        "201": { description: Ghi nhận thành công kèm tiến độ ngày & chuỗi mới }
+        "409": { description: Thói quen nhị phân đã hoàn thành trong ngày này }
+        "422": { description: Ngày tương lai hoặc trước start_date hoặc số lượng không hợp lệ }
+
+  /habits/{habit_id}/entries/{entry_id}:
+    patch:
+      tags: [Habits]
+      summary: Chỉnh sửa số lượng, thời điểm hoặc ghi chú của một mục hoạt động
+      parameters:
+        - name: habit_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: entry_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Cập nhật thành công và tính lại chuỗi }
+    delete:
+      tags: [Habits]
+      summary: Xóa mục hoạt động (hoặc bỏ đánh dấu hoàn thành nhị phân) và tính lại chuỗi
+      parameters:
+        - name: habit_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: entry_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Đã xóa mục hoạt động }
+
+  # ==================== FR-05: GOALS ====================
+  /goals:
+    get:
+      tags: [Goals]
+      summary: Danh sách mục tiêu (ngày/tuần/tháng/năm) kèm tiến độ kỳ hiện tại
+      parameters:
+        - name: period
+          in: query
+          schema: { type: string, enum: [daily, weekly, monthly, yearly] }
+        - name: active_only
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        "200": { description: Danh sách mục tiêu kèm progress_ratio và status }
+    post:
+      tags: [Goals]
+      summary: Tạo mục tiêu kỳ mới (ngày/tuần/tháng/năm)
+      responses:
+        "201": { description: Tạo mục tiêu thành công }
+
+  /goals/{goal_id}:
+    patch:
+      tags: [Goals]
+      summary: Cập nhật mục tiêu
+      parameters:
+        - name: goal_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Cập nhật thành công }
+    delete:
+      tags: [Goals]
+      summary: Xóa mục tiêu
+      parameters:
+        - name: goal_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Đã xóa mục tiêu }
+
+  # ==================== FR-06: ANALYTICS ====================
+  /analytics/habits/{habit_id}:
+    get:
+      tags: [Analytics]
+      summary: Thống kê chuyên sâu một thói quen (chuỗi, tỷ lệ, biểu đồ, kỷ lục, lịch sử chuỗi)
+      parameters:
+        - name: habit_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: timeframe
+          in: query
+          schema: { type: string, enum: [day, week, month, year, all], default: month }
+        - name: anchor_date
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        "200": { description: Số liệu biểu đồ, tổng, trung bình, chuỗi hiện tại/dài nhất, kỷ lục }
+
+  /analytics/reports:
+    get:
+      tags: [Analytics]
+      summary: Báo cáo tổng hợp bản đồ nhiệt cho tất cả thói quen (Tuần / Tháng / Năm)
+      parameters:
+        - name: view
+          in: query
+          schema: { type: string, enum: [week, month, year], default: month }
+        - name: anchor_date
+          in: query
+          schema: { type: string, format: date }
+        - name: category_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Dữ liệu bản đồ nhiệt và % hoàn thành từng thói quen }
+
+  # ==================== FR-07: TASKS ====================
+  /task-lists:
+    get:
+      tags: [Tasks]
+      summary: Danh sách các TaskList của người dùng kèm số tác vụ chưa xong
+      responses:
+        "200": { description: Danh sách TaskList }
+    post:
+      tags: [Tasks]
+      summary: Tạo danh sách tác vụ tùy chỉnh
+      responses:
+        "201": { description: Tạo thành công }
+        "409": { description: Trùng tên danh sách }
+
+  /task-lists/{list_id}:
+    patch:
+      tags: [Tasks]
+      summary: Sửa tên, màu, biểu tượng danh sách tùy chỉnh
+      parameters:
+        - name: list_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Đã cập nhật }
+    delete:
+      tags: [Tasks]
+      summary: Xóa danh sách tùy chỉnh (chuyển tác vụ về Mặc định trong transaction; cấm xóa Mặc định)
+      parameters:
+        - name: list_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Đã xóa danh sách }
+        "400": { description: Không thể xóa danh sách Mặc định }
+
+  /tasks:
+    get:
+      tags: [Tasks]
+      summary: Lấy danh sách tác vụ có lọc & phân trang
+      parameters:
+        - name: list_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, completed, wont_do, all], default: pending }
+        - name: priority
+          in: query
+          schema: { type: string, enum: [none, low, medium, high] }
+        - name: due_before
+          in: query
+          schema: { type: string, format: date }
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      responses:
+        "200": { description: Danh sách tác vụ }
+    post:
+      tags: [Tasks]
+      summary: Tạo tác vụ mới (hỗ trợ gắn quy tắc lặp lại TaskRecurrence trong cùng transaction)
+      responses:
+        "201": { description: Tạo tác vụ thành công }
+
+  /tasks/{task_id}:
+    patch:
+      tags: [Tasks]
+      summary: Cập nhật tác vụ (hỗ trợ scope=this_only hoặc this_and_future cho tác vụ lặp)
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: scope
+          in: query
+          schema: { type: string, enum: [this_only, this_and_future], default: this_only }
+      responses:
+        "200": { description: Cập nhật thành công }
+    delete:
+      tags: [Tasks]
+      summary: Xóa tác vụ (hỗ trợ scope=this_only hoặc this_and_future cho tác vụ lặp)
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: scope
+          in: query
+          schema: { type: string, enum: [this_only, this_and_future], default: this_only }
+      responses:
+        "200": { description: Đã xóa tác vụ }
+
+  /tasks/{task_id}/complete:
+    post:
+      tags: [Tasks]
+      summary: Đánh dấu hoàn thành tác vụ (tự sinh bản thể kế tiếp theo lịch gốc cố định nếu lặp lại)
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Trả về tác vụ đã hoàn thành và next_task (nếu lặp lại) }
+
+  # ==================== FR-08: CALENDAR ====================
+  /calendar:
+    get:
+      tags: [Calendar]
+      summary: Lấy dữ liệu Lịch hợp nhất (Ngày / Tuần / Tháng) gồm tác vụ thật, dự phóng ảo tác vụ lặp và thói quen
+      parameters:
+        - name: view
+          in: query
+          required: true
+          schema: { type: string, enum: [day, week, month] }
+        - name: anchor_date
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: include_completed
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        "200": { description: Danh sách all_day_items, timed_blocks và daily_summaries }
+
+  # ==================== FR-09: JOURNAL ====================
+  /journal/entries:
+    get:
+      tags: [Journal]
+      summary: Dòng thời gian Nhật ký (tìm kiếm toàn văn, lọc thói quen, nhãn, bookmark, phân trang cursor)
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: habit_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: label_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: bookmarked_only
+          in: query
+          schema: { type: boolean, default: false }
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        "200": { description: Danh sách JournalEntry kèm nhãn & thẻ thói quen liên kết }
+    post:
+      tags: [Journal]
+      summary: Tạo mục nhật ký mới (sanitize Rich Text + liên kết 0..N thói quen & nhãn)
+      responses:
+        "201": { description: Tạo mục nhật ký thành công }
+
+  /journal/entries/{entry_id}:
+    patch:
+      tags: [Journal]
+      summary: Cập nhật nội dung, liên kết thói quen, nhãn hoặc trạng thái bookmark
+      parameters:
+        - name: entry_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Cập nhật thành công }
+    delete:
+      tags: [Journal]
+      summary: Xóa mục nhật ký
+      parameters:
+        - name: entry_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Đã xóa mục nhật ký }
+
+  /journal/labels:
+    get:
+      tags: [Journal]
+      summary: Danh sách nhãn Nhật ký
+      responses:
+        "200": { description: Danh sách nhãn }
+    post:
+      tags: [Journal]
+      summary: Tạo nhãn Nhật ký mới
+      responses:
+        "201": { description: Tạo nhãn thành công }
+
+  # ==================== FR-10: TIMER ====================
+  /timer/sessions:
+    get:
+      tags: [Timer]
+      summary: Lịch sử các phiên tập trung đã hoàn thành (phân trang cursor)
+      parameters:
+        - name: focus_habit_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        "200": { description: Danh sách TimerSession }
+    post:
+      tags: [Timer]
+      summary: Lưu phiên tập trung hoàn thành và tự động cộng vào HabitEntry (ACID transaction)
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          schema: { type: string, format: uuid }
+      responses:
+        "201": { description: Đã lưu TimerSession và created_habit_entry (nếu gắn thói quen) }
+
+  # ==================== FR-11: QUIT TRACKER ====================
+  /quit-trackers:
+    get:
+      tags: [QuitTracker]
+      summary: Danh sách mục tiêu từ bỏ kèm thời gian trôi qua và trạng thái 14 cột mốc
+      responses:
+        "200": { description: Danh sách QuitTracker }
+    post:
+      tags: [QuitTracker]
+      summary: Tạo mục tiêu từ bỏ mới
+      responses:
+        "201": { description: Tạo thành công }
+        "422": { description: Ngày bắt đầu từ bỏ ở tương lai }
+
+  /quit-trackers/{tracker_id}:
+    get:
+      tags: [QuitTracker]
+      summary: Chi tiết mục tiêu từ bỏ kèm lịch sử tái phạm và cột mốc
+      parameters:
+        - name: tracker_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Chi tiết QuitTracker + quit_relapses }
+    patch:
+      tags: [QuitTracker]
+      summary: Cập nhật thông tin hoặc bật/tắt thông báo cột mốc
+      parameters:
+        - name: tracker_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Đã cập nhật }
+    delete:
+      tags: [QuitTracker]
+      summary: Xóa mục tiêu từ bỏ
+      parameters:
+        - name: tracker_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Đã xóa }
+
+  /quit-trackers/{tracker_id}/relapses:
+    post:
+      tags: [QuitTracker]
+      summary: Ghi nhận lần tái phạm (lưu lịch sử bất biến + đặt lại đồng hồ trong transaction)
+      parameters:
+        - name: tracker_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: Idempotency-Key
+          in: header
+          schema: { type: string, format: uuid }
+      responses:
+        "201": { description: Đã lưu QuitResetRecord và đặt lại quit_start_at }
+
+  # ==================== NOTIFICATIONS & FR-12: SETTINGS ====================
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: Danh sách thông báo trong ứng dụng (phân trang cursor)
+      responses:
+        "200": { description: Danh sách thông báo và số chưa đọc }
+
+  /notifications/{notification_id}/read:
+    post:
+      tags: [Notifications]
+      summary: Đánh dấu thông báo đã đọc
+      parameters:
+        - name: notification_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Đã đánh dấu đọc }
+
+  /settings/profile:
+    patch:
+      tags: [Settings]
+      summary: Cập nhật tên hiển thị và ảnh đại diện
+      responses:
+        "200": { description: Cập nhật hồ sơ thành công }
+
+  /settings/preferences:
+    patch:
+      tags: [Settings]
+      summary: Cập nhật giao diện (theme), bắt đầu tuần, múi giờ, chế độ timer và tùy chọn thông báo
+      responses:
+        "200": { description: Cập nhật tùy chọn thành công }
+
+  /settings/password:
+    post:
+      tags: [Settings]
+      summary: Đổi mật khẩu (yêu cầu mật khẩu hiện tại, thu hồi phiên khác)
+      responses:
+        "200": { description: Đổi mật khẩu thành công }
+        "401": { description: Mật khẩu hiện tại không đúng }
+
+  /settings/account:
+    delete:
+      tags: [Settings]
+      summary: Xóa vĩnh viễn tài khoản và toàn bộ dữ liệu liên quan (yêu cầu xác nhận mật khẩu)
+      responses:
+        "200": { description: Đã xóa tài khoản }
+        "401": { description: Sai mật khẩu xác nhận }
+
+components:
+  securitySchemes:
+    CookieAuth:
+      type: apiKey
+      in: cookie
+      name: hh_access_token

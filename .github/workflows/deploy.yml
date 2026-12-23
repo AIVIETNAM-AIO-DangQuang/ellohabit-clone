@@ -1,0 +1,139 @@
+name: Release & Production Deploy
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target deployment environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+      api_base_url:
+        description: "Public HTTPS API base URL baked into frontend build"
+        required: true
+        default: "https://app.example.com/api/v1"
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  build-and-publish:
+    name: Build & Push Production Docker Images
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute release image tag
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & Push Backend Image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ github.repository_owner }}/hellohabit-backend:${{ steps.meta.outputs.tag }}
+            ${{ env.REGISTRY }}/${{ github.repository_owner }}/hellohabit-backend:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build & Push Frontend Image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          build-args: |
+            NEXT_PUBLIC_APP_ENV=production
+            NEXT_PUBLIC_API_BASE_URL=${{ inputs.api_base_url || vars.PROD_NEXT_PUBLIC_API_BASE_URL || 'https://app.example.com/api/v1' }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ github.repository_owner }}/hellohabit-frontend:${{ steps.meta.outputs.tag }}
+            ${{ env.REGISTRY }}/${{ github.repository_owner }}/hellohabit-frontend:latest
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  deploy:
+    name: Deploy to Target Server
+    runs-on: ubuntu-latest
+    needs: [build-and-publish]
+    environment:
+      name: ${{ inputs.environment || 'production' }}
+      url: ${{ vars.APP_PUBLIC_URL }}
+    # Only executes SSH rollout when server secrets are configured in GitHub Environment
+    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
+    steps:
+      - name: Deploy via SSH (Backup -> Migrate -> Rollout -> Health Check)
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/hellohabit' }}
+          IMAGE_TAG: ${{ needs.build-and-publish.outputs.image_tag }}
+          APP_PUBLIC_URL: ${{ vars.APP_PUBLIC_URL }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+
+          ssh "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s <<EOF
+            set -euo pipefail
+            cd "${DEPLOY_PATH}"
+
+            echo "[1/5] Pre-deploy PostgreSQL logical backup..."
+            mkdir -p backups
+            docker compose -f docker-compose.prod.yml --env-file .env.production exec -T postgres \
+              sh -c 'pg_dump -U "\$POSTGRES_USER" -d "\$POSTGRES_DB" | gzip' \
+              > "backups/pre-deploy-${IMAGE_TAG}-\$(date +%Y%m%d%H%M%S).sql.gz"
+
+            echo "[2/5] Pulling new container images (${IMAGE_TAG})..."
+            export BACKEND_IMAGE="${REGISTRY}/${GITHUB_REPOSITORY_OWNER}/hellohabit-backend:${IMAGE_TAG}"
+            export FRONTEND_IMAGE="${REGISTRY}/${GITHUB_REPOSITORY_OWNER}/hellohabit-frontend:${IMAGE_TAG}"
+            docker compose -f docker-compose.prod.yml --env-file .env.production pull backend frontend
+
+            echo "[3/5] Running Alembic migrations safely..."
+            docker compose -f docker-compose.prod.yml --env-file .env.production run --rm migrate
+
+            echo "[4/5] Rolling restart of backend, frontend, and reverse proxy..."
+            docker compose -f docker-compose.prod.yml --env-file .env.production up -d --remove-orphans
+
+            echo "[5/5] Verifying live HTTPS health checks..."
+            for i in \$(seq 1 30); do
+              if curl -sf "${APP_PUBLIC_URL}/api/v1/health/ready" > /dev/null \
+                 && curl -sf "${APP_PUBLIC_URL}/api/health" > /dev/null; then
+                echo "Deployment verified healthy!"
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "Health verification timed out!"
+            exit 1
+          EOF
